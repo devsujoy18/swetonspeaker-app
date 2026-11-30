@@ -27,14 +27,30 @@ class SeoMetaController extends Controller
 
     public function store(SeoMetaRequest $request): RedirectResponse
     {
-        SeoMeta::create($this->payload($request));
+        $payload = $this->payload($request);
+
+        if ($this->targetAlreadyHasSeoMeta($payload)) {
+            return back()->withInput()->withErrors([
+                'page_key' => 'SEO data already exists for the selected page. Edit the existing entry instead.',
+            ]);
+        }
+
+        SeoMeta::create($payload);
 
         return redirect()->route('seo-meta.index')->with('success', 'SEO data added successfully');
     }
 
     public function update(SeoMetaRequest $request, SeoMeta $seoMeta): RedirectResponse
     {
-        $seoMeta->update($this->payload($request));
+        $payload = $this->payload($request);
+
+        if ($this->targetAlreadyHasSeoMeta($payload, $seoMeta)) {
+            return back()->withInput()->withErrors([
+                'page_key' => 'SEO data already exists for the selected page. Edit the existing entry instead.',
+            ]);
+        }
+
+        $seoMeta->update($payload);
 
         return redirect()->route('seo-meta.index')->with('success', 'SEO data updated successfully');
     }
@@ -73,6 +89,7 @@ class SeoMetaController extends Controller
                 'events' => $this->pageOption('Events', 'public.event.index', '/events'),
                 'videos' => $this->pageOption('Videos', null, '/videos'),
                 'contact-us' => $this->pageOption('Contact Us', 'contact.us', '/contact-us'),
+                'product-enquiry' => $this->pageOption('Product Enquiry', 'product.enquiry', '/product-enquiry'),
                 'application-for-dealership' => $this->pageOption('Application for Dealership', 'application.dealership', '/application-for-dealership'),
                 'privacy-policy' => $this->pageOption('Privacy Policy', null, '/privacy-policy'),
                 'refund-policy' => $this->pageOption('Refund Policy', null, '/refund-policy'),
@@ -238,5 +255,26 @@ class SeoMetaController extends Controller
         abort_if(! isset($options[$pageType][$pageKey]), 422, 'Selected page is invalid.');
 
         return Arr::except($options[$pageType][$pageKey], ['label']);
+    }
+
+    /**
+     * @param array<string, mixed> $target
+     */
+    private function targetAlreadyHasSeoMeta(array $target, ?SeoMeta $except = null): bool
+    {
+        $query = SeoMeta::forType(SeoMeta::TypeMainSite)
+            ->forPageType($target['page_type']);
+
+        if ($target['entity_type'] !== null && $target['entity_id'] !== null) {
+            $query->forEntity($target['entity_type'], $target['entity_id']);
+        } else {
+            $query->where('path', $target['path']);
+        }
+
+        if ($except) {
+            $query->whereKeyNot($except->getKey());
+        }
+
+        return $query->exists();
     }
 }

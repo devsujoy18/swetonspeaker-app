@@ -61,6 +61,73 @@ class SeoMetaBlogAndEventFeatureTest extends TestCase
             ->assertSee('<link rel="canonical" href="https://www.example.com/blogs"', false);
     }
 
+    public function test_product_enquiry_seo_meta_can_be_created_edited_and_rendered_without_duplicates(): void
+    {
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->get(route('seo-meta.index'))
+            ->assertOk()
+            ->assertViewHas('pageOptions', function (array $pageOptions): bool {
+                $pages = $pageOptions[SeoMeta::PageTypePage];
+
+                return isset($pages['product-enquiry'])
+                    && $pages['product-enquiry']['label'] === 'Product Enquiry'
+                    && $pages['product-enquiry']['route_name'] === 'product.enquiry'
+                    && $pages['product-enquiry']['path'] === '/product-enquiry'
+                    && count(array_filter($pages, fn (array $page): bool => $page['path'] === '/product-enquiry')) === 1;
+            });
+
+        $payload = $this->seoPayload(
+            pageKey: 'product-enquiry',
+            title: 'Product Enquiry SEO title',
+            keywords: 'product enquiry, speaker enquiry',
+            description: 'Contact Sweton about a product.',
+            canonicalUrl: 'https://www.example.com/product-enquiry',
+        );
+
+        $this->post(route('seo-meta.store'), $payload)
+            ->assertRedirect(route('seo-meta.index'));
+
+        $seoMeta = SeoMeta::query()
+            ->where('type', SeoMeta::TypeMainSite)
+            ->where('path', '/product-enquiry')
+            ->firstOrFail();
+
+        $this->assertSame('product.enquiry', $seoMeta->route_name);
+        $this->assertSame('product-enquiry', $seoMeta->slug);
+
+        $this->get(route('product.enquiry'))
+            ->assertOk()
+            ->assertSee('<title>Product Enquiry SEO title</title>', false)
+            ->assertSee('content="product enquiry, speaker enquiry"', false)
+            ->assertSee('content="Contact Sweton about a product."', false)
+            ->assertSee('content="index, follow"', false)
+            ->assertSee('<link rel="canonical" href="https://www.example.com/product-enquiry"', false);
+
+        $this->put(route('seo-meta.update', $seoMeta), array_merge($payload, [
+            'title' => 'Updated Product Enquiry SEO title',
+            'description' => 'Updated enquiry description.',
+        ]))->assertRedirect(route('seo-meta.index'));
+
+        $this->get(route('product.enquiry'))
+            ->assertOk()
+            ->assertSee('<title>Updated Product Enquiry SEO title</title>', false)
+            ->assertSee('content="Updated enquiry description."', false);
+
+        $this->post(route('seo-meta.store'), array_merge($payload, [
+            'title' => 'Duplicate title must not replace existing metadata',
+        ]))->assertSessionHasErrors('page_key');
+
+        $this->assertSame(1, SeoMeta::query()->where('path', '/product-enquiry')->count());
+        $this->assertDatabaseHas('seo_metas', [
+            'id' => $seoMeta->id,
+            'path' => '/product-enquiry',
+            'title' => 'Updated Product Enquiry SEO title',
+            'description' => 'Updated enquiry description.',
+        ]);
+    }
+
     public function test_event_seo_meta_can_be_saved_and_is_rendered_on_the_events_page(): void
     {
         $this->actingAs(User::factory()->create())
