@@ -31,6 +31,24 @@
 </div>
 
 <div class="form-group">
+    <label>Open Graph Image</label>
+    <input type="file" name="og_image" class="form-control-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+    <small class="form-text text-muted">Optional. JPG, PNG or WebP, up to 5 MB.</small>
+    @if($seoMeta?->og_image_path)
+        <div class="mt-2">
+            <img src="{{ asset('uploads/seo-meta/'.$seoMeta->og_image_path) }}" alt="Current Open Graph image" style="max-width: 240px; max-height: 140px;">
+            <div class="form-check mt-2">
+                <input type="checkbox" name="remove_og_image" value="1" class="form-check-input" id="remove-og-image-{{ $seoMeta->id }}">
+                <label class="form-check-label" for="remove-og-image-{{ $seoMeta->id }}">Remove current image</label>
+            </div>
+        </div>
+    @endif
+    @if($errors->has('og_image'))
+        <x-validation_error class="text-danger" :error="$errors->first('og_image')"></x-validation_error>
+    @endif
+</div>
+
+<div class="form-group">
     <label>SEO Title <span class="text-danger">*</span></label>
     <input type="text" name="title" class="form-control" value="{{ old('title', $seoMeta->title ?? '') }}" required>
     @if($errors->has('title'))

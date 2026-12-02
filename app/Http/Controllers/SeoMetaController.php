@@ -9,7 +9,10 @@ use App\Models\Product;
 use App\Models\SeoMeta;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 
 class SeoMetaController extends Controller
 {
@@ -35,6 +38,10 @@ class SeoMetaController extends Controller
             ]);
         }
 
+        if ($request->hasFile('og_image')) {
+            $payload['og_image_path'] = $this->saveOgImage($request->file('og_image'));
+        }
+
         SeoMeta::create($payload);
 
         return redirect()->route('seo-meta.index')->with('success', 'SEO data added successfully');
@@ -50,14 +57,31 @@ class SeoMetaController extends Controller
             ]);
         }
 
+        $previousImage = $seoMeta->og_image_path;
+
+        if ($request->hasFile('og_image')) {
+            $payload['og_image_path'] = $this->saveOgImage($request->file('og_image'));
+        } elseif ($request->boolean('remove_og_image')) {
+            $payload['og_image_path'] = null;
+        }
+
         $seoMeta->update($payload);
+
+        if ($previousImage && $seoMeta->og_image_path !== $previousImage) {
+            $this->deleteOgImage($previousImage);
+        }
 
         return redirect()->route('seo-meta.index')->with('success', 'SEO data updated successfully');
     }
 
     public function destroy(SeoMeta $seoMeta): RedirectResponse
     {
+        $imagePath = $seoMeta->og_image_path;
         $seoMeta->delete();
+
+        if ($imagePath) {
+            $this->deleteOgImage($imagePath);
+        }
 
         return redirect()->route('seo-meta.index')->with('success', 'SEO data deleted successfully');
     }
@@ -243,6 +267,30 @@ class SeoMetaController extends Controller
         ]), [
             'type' => SeoMeta::TypeMainSite,
         ]);
+    }
+
+    private function saveOgImage(UploadedFile $image): string
+    {
+        $destinationPath = public_path('uploads/seo-meta');
+        File::ensureDirectoryExists($destinationPath);
+
+        $fileName = Str::uuid().'.'.$image->extension();
+        $image->move($destinationPath, $fileName);
+
+        return $fileName;
+    }
+
+    private function deleteOgImage(string $fileName): void
+    {
+        if (basename($fileName) !== $fileName) {
+            return;
+        }
+
+        $imagePath = public_path('uploads/seo-meta/'.$fileName);
+
+        if (File::exists($imagePath)) {
+            File::delete($imagePath);
+        }
     }
 
     /**

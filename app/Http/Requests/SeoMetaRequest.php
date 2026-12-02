@@ -32,6 +32,8 @@ class SeoMetaRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'page_description' => ['nullable', 'string'],
             'canonical_url' => ['nullable', 'url', 'max:255'],
+            'og_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'remove_og_image' => ['sometimes', 'boolean'],
             'robots' => ['required', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ];

@@ -85,6 +85,9 @@
   <meta name="keywords" content="{{ $seoKeywords }}" />
   <meta name="description" content="{{ $seoDescription }}" />
   <meta name="robots" content="{{ $seoRobots }}" />
+  @if($seoMeta?->og_image_path)
+  <meta property="og:image" content="{{ asset('uploads/seo-meta/'.$seoMeta->og_image_path) }}" />
+  @endif
   @if($seoMeta?->canonical_url)
   <link rel="canonical" href="{{ $seoMeta->canonical_url }}" />
   @endif

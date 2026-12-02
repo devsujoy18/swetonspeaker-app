@@ -6,11 +6,35 @@ use App\Models\Blog;
 use App\Models\SeoMeta;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SeoMetaBlogAndEventFeatureTest extends TestCase
 {
     use DatabaseTransactions;
+
+    private string $originalPublicPath;
+
+    private string $testPublicPath;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->originalPublicPath = app()->publicPath();
+        $this->testPublicPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'seo-meta-public-'.Str::uuid();
+        app()->usePublicPath($this->testPublicPath);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->testPublicPath);
+        app()->usePublicPath($this->originalPublicPath);
+
+        parent::tearDown();
+    }
 
     public function test_admin_seo_meta_page_has_separate_blog_and_event_options(): void
     {
@@ -126,6 +150,101 @@ class SeoMetaBlogAndEventFeatureTest extends TestCase
             'title' => 'Updated Product Enquiry SEO title',
             'description' => 'Updated enquiry description.',
         ]);
+    }
+
+    public function test_admin_can_upload_an_og_image_and_it_is_rendered_on_the_selected_page(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->post(route('seo-meta.store'), array_merge($this->seoPayload(
+                pageKey: 'product-enquiry',
+                title: 'Enquiry with OG image',
+                keywords: 'enquiry',
+                description: 'Enquiry description',
+                canonicalUrl: 'https://www.example.com/product-enquiry',
+            ), [
+                'og_image' => UploadedFile::fake()->image('share.png', 1200, 630),
+            ]))
+            ->assertRedirect(route('seo-meta.index'));
+
+        $seoMeta = SeoMeta::query()->where('path', '/product-enquiry')->firstOrFail();
+        $this->assertNotEmpty($seoMeta->og_image_path);
+        $this->assertFileExists(public_path('uploads/seo-meta/'.$seoMeta->og_image_path));
+
+        $this->get(route('product.enquiry'))
+            ->assertOk()
+            ->assertSee('<meta property="og:image" content="'.asset('uploads/seo-meta/'.$seoMeta->og_image_path).'"', false);
+    }
+
+    public function test_edit_preserves_og_image_without_replacement_and_replaces_or_removes_it_when_requested(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $payload = array_merge($this->seoPayload(
+            pageKey: 'product-enquiry',
+            title: 'Enquiry image lifecycle',
+            keywords: 'enquiry',
+            description: 'Enquiry description',
+            canonicalUrl: 'https://www.example.com/product-enquiry',
+        ), [
+            'og_image' => UploadedFile::fake()->image('first.jpg'),
+        ]);
+
+        $this->post(route('seo-meta.store'), $payload)->assertRedirect(route('seo-meta.index'));
+        $seoMeta = SeoMeta::query()->where('path', '/product-enquiry')->firstOrFail();
+        $firstImage = $seoMeta->og_image_path;
+
+        $this->put(route('seo-meta.update', $seoMeta), $this->seoPayload(
+            pageKey: 'product-enquiry',
+            title: 'Updated title',
+            keywords: 'enquiry',
+            description: 'Updated description',
+            canonicalUrl: 'https://www.example.com/product-enquiry',
+        ))->assertRedirect(route('seo-meta.index'));
+        $this->assertSame($firstImage, $seoMeta->fresh()->og_image_path);
+        $this->assertFileExists(public_path('uploads/seo-meta/'.$firstImage));
+
+        $this->put(route('seo-meta.update', $seoMeta), array_merge($this->seoPayload(
+            pageKey: 'product-enquiry',
+            title: 'Updated title',
+            keywords: 'enquiry',
+            description: 'Updated description',
+            canonicalUrl: 'https://www.example.com/product-enquiry',
+        ), [
+            'og_image' => UploadedFile::fake()->image('replacement.webp'),
+        ]))->assertRedirect(route('seo-meta.index'));
+
+        $replacement = $seoMeta->fresh()->og_image_path;
+        $this->assertNotSame($firstImage, $replacement);
+        $this->assertFileDoesNotExist(public_path('uploads/seo-meta/'.$firstImage));
+        $this->assertFileExists(public_path('uploads/seo-meta/'.$replacement));
+
+        $this->put(route('seo-meta.update', $seoMeta), array_merge($this->seoPayload(
+            pageKey: 'product-enquiry',
+            title: 'Updated title',
+            keywords: 'enquiry',
+            description: 'Updated description',
+            canonicalUrl: 'https://www.example.com/product-enquiry',
+        ), ['remove_og_image' => 1]))->assertRedirect(route('seo-meta.index'));
+
+        $this->assertNull($seoMeta->fresh()->og_image_path);
+        $this->assertFileDoesNotExist(public_path('uploads/seo-meta/'.$replacement));
+    }
+
+    public function test_og_image_upload_rejects_non_image_files(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->from(route('seo-meta.index'))
+            ->post(route('seo-meta.store'), array_merge($this->seoPayload(
+                pageKey: 'product-enquiry',
+                title: 'Invalid image',
+                keywords: 'enquiry',
+                description: 'Enquiry description',
+                canonicalUrl: 'https://www.example.com/product-enquiry',
+            ), [
+                'og_image' => UploadedFile::fake()->create('not-an-image.pdf', 20, 'application/pdf'),
+            ]))
+            ->assertSessionHasErrors('og_image');
     }
 
     public function test_event_seo_meta_can_be_saved_and_is_rendered_on_the_events_page(): void

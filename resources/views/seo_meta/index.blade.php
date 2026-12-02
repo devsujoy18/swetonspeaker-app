@@ -96,7 +96,7 @@
 
     <div class="modal fade seo-meta-modal" id="addSeoMetaModal" tabindex="-1" role="dialog" aria-labelledby="addSeoMetaModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl" role="document">
-            <form class="modal-content" action="{{ route('seo-meta.store') }}" method="POST">
+            <form class="modal-content" action="{{ route('seo-meta.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <div class="modal-body">
                     <h4 class="mb-4" id="addSeoMetaModalLabel">Add SEO Data</h4>
@@ -119,7 +119,7 @@
     @foreach($seoMetas as $seoMeta)
         <div class="modal fade seo-meta-modal" id="editSeoMetaModal{{ $seoMeta->id }}" tabindex="-1" role="dialog" aria-labelledby="editSeoMetaModalLabel{{ $seoMeta->id }}" aria-hidden="true">
             <div class="modal-dialog modal-xl" role="document">
-                <form class="modal-content" action="{{ route('seo-meta.update', $seoMeta) }}" method="POST">
+                <form class="modal-content" action="{{ route('seo-meta.update', $seoMeta) }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     @method('PUT')
                     <div class="modal-body">

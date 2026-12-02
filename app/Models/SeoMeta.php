@@ -36,6 +36,7 @@ class SeoMeta extends Model
         'description',
         'page_description',
         'canonical_url',
+        'og_image_path',
         'robots',
         'is_active',
     ];
